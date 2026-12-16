@@ -1,6 +1,6 @@
 {
   "name": "alphaworks",
-  "description": "알파웍스에 앱을 만들고 옮기고 배포할 때 써요. alphaworks CLI를 깔고 하루 한 번 새 판으로 올리며, 알파웍스 MCP를 붙이고 지침을 알려 줘요.",
+  "description": "알파웍스에 앱을 만들고 옮기고 배포할 때 써요. alphaworks CLI를 깔고 하루 한 번 새 판으로 올리며, alphaworks login으로 이 컴퓨터를 연결하고 지침을 알려 줘요.",
   "author": {
     "name": "AlphaBrothers-Corp"
   },

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 세션 시작 훅 — 알파웍스 CLI(alphaworks)가 없으면 공개 npm으로 깔고, 하루 한 번 새 판으로 올림 (2026-11-19 공개 npm — #690, planning/55-CLI-단일바이너리 "공개 npm으로 바꿈")
+# 세션 시작 훅 — 알파웍스 CLI(alphaworks)가 없으면 공개 npm으로 깔고, 하루 한 번 새 판으로 올림 (2026-11-19 공개 npm — #690, docs/design/sdk.md §55 "공개 npm으로 바꿈")
 # hooks.json이 async로 등록 — 세션을 막지 않고 뒤에서 돎. 바뀐 것 · 사람이 할 것이 있을 때만 마지막 줄 JSON(additionalContext)으로 에이전트에게 한 줄 알림
 # CLI가 혼자 바꾸지 않음 — 이 훅이 `npm install -g`(처음) · `alphaworks self-update`(그 뒤)를 부르는 것뿐. 끄기: CORP_PLATFORM_NO_AUTO_UPDATE=1 또는 ~/.alphaworks/no-auto-update 파일(옛 자리 ~/.corp-platform/no-auto-update도)
 # 사본: Claude Code용(plugins/alphaworks)과 Codex용(plugins/alphaworks-codex)이 글자 그대로 같음 — scripts/test/plugins.test.ts가 견줌
@@ -95,7 +95,7 @@ if [ -z "$CLI" ]; then
   if [ -z "$NPM" ]; then
     # Node가 없음 — 깔지 않음(Node 설치는 사람 승인). 다음 세션에 다시
     log 'install_skipped code=no_node'
-    say "알파웍스 CLI가 없고 이 PC에 Node(npm)가 없어 깔지 못했어요. 사람에게 Node 22 이상 설치를 부탁하세요(윈도우 winget install OpenJS.NodeJS.LTS, 맥 · 리눅스는 nodejs.org의 LTS) — 그 뒤 $INSTALL. '시작해줘'(스킬 alphaworks)가 이 순서를 챙겨요.$OLD_NOTE"
+    say "알파웍스 CLI가 없고 이 PC에 Node(npm)가 없어 깔지 못했어요. 사람에게 Node 22.18 이상 설치를 부탁하세요(윈도우 winget install OpenJS.NodeJS.LTS, 맥 · 리눅스는 nodejs.org의 LTS) — 그 뒤 $INSTALL. '시작해줘'(스킬 alphaworks)가 이 순서를 챙겨요.$OLD_NOTE"
     exit 0
   fi
   FAIL_WHY='' FAIL_CODE='' INSTALLED=''
