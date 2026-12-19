@@ -4,7 +4,8 @@
 # CLI가 혼자 바꾸지 않음 — 이 훅이 `npm install -g`(처음) · `alphaworks self-update`(그 뒤)를 부르는 것뿐. 끄기: CORP_PLATFORM_NO_AUTO_UPDATE=1 또는 ~/.alphaworks/no-auto-update 파일(옛 자리 ~/.corp-platform/no-auto-update도)
 # 사본: Claude Code용(plugins/alphaworks)과 Codex용(plugins/alphaworks-codex)이 글자 그대로 같음 — scripts/test/plugins.test.ts가 견줌
 # NOTE: 비밀값 · 토큰 없음. 받는 곳은 공개 npm 레지스트리 하나. Node(npm)가 없으면 깔지 않고 알리기만 — Node 설치는 사람 승인("시작해줘" 온보딩)
-# NOTE: 옛 단일 실행 파일(~/.alphaworks/bin · ~/.corp-platform/bin)은 지우지 않음 — npm 판을 깐 뒤 지우라고 알림(사람 PC의 폴더라 에이전트 · 사람이 지움)
+# NOTE: 옛 단일 실행 파일 폴더(~/.alphaworks/bin · ~/.corp-platform/bin)는 npm 판이 돌 때(--version이 버전을 냄) 묻지 않고 지움(#1317 — 사용자 결정).
+#       셸 시작 파일의 옛 PATH 줄은 그대로 둠 — 폴더가 없으면 아무 일도 하지 않는 줄이라 사람 파일을 고치지 않음. npm 판이 없으면 지우지 않고 알리기만
 host=${1:-claude}
 [ -n "${CORP_PLATFORM_NO_AUTO_UPDATE:-}" ] && exit 0
 [ -f "$HOME/.alphaworks/no-auto-update" ] && exit 0
@@ -51,7 +52,18 @@ fi
 trap 'rm -rf "$LOCK" 2>/dev/null' EXIT
 
 OLD_NOTE=''
-[ ${#OLD_DIRS[@]} -gt 0 ] && OLD_NOTE=" 옛 실행 파일 폴더가 남아 있어요(${OLD_DIRS[*]}) — npm 판으로 옮겼으니 사람에게 묻고 지우세요(셸 시작 파일의 그 PATH 줄도). alphaworks setup이 지울 줄을 알려 줘요."
+[ ${#OLD_DIRS[@]} -gt 0 ] && OLD_NOTE=" 옛 실행 파일 폴더가 남아 있어요(${OLD_DIRS[*]}) — npm 판이 깔리면 다음 세션 시작에 이 훅이 지워요."
+
+# 옛 실행 파일 폴더 정리 — npm 판이 도는 것을 확인한 뒤에만(인자: 그 CLI). 지운 뒤 알림 글을 비움. 지운 폴더는 로그에만
+clean_old() {
+  local d
+  [ ${#OLD_DIRS[@]} -gt 0 ] || return 0
+  printf '%s' "$("$1" --version 2>/dev/null)" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+' || return 0
+  for d in "${OLD_DIRS[@]}"; do
+    case "$d" in "$HOME/.alphaworks/bin" | "$LEGACY_DIR/bin") rm -rf -- "$d" 2>/dev/null && log "old_binary_removed $d" ;; esac
+  done
+  OLD_NOTE=''
+}
 
 # npm으로 깐 CLI — 전역 폴더(npm prefix -g)에서 찾음. 셸 PATH에 npm 전역 bin이 없을 때(nvm 등)도 찾게. npm이 없으면 PATH의 alphaworks(옛 실행 파일 폴더 밖)
 NPM=$(command -v npm 2>/dev/null || true)
@@ -102,6 +114,7 @@ if [ -z "$CLI" ]; then
   if install_cli; then
     : >"$STAMP"
     log "installed $INSTALLED"
+    clean_old "$NEW_CLI"
     say "알파웍스 CLI ${INSTALLED}를 npm으로 설치했어요 (${NEW_CLI}). 이 세션의 셸에서 alphaworks를 못 찾으면 그 전체 경로로 부르세요. 처음이면 '시작해줘'(스킬 alphaworks)로 온보딩을 마치세요.$OLD_NOTE"
   else
     log "install_failed code=$FAIL_CODE $FAIL_WHY"
@@ -113,6 +126,7 @@ fi
 
 # 업데이트 — 성공했을 때만 시간 표시(실패 · 망 막힘이면 다음 세션에 다시)
 before=$("$CLI" --version 2>/dev/null)
+clean_old "$CLI"
 if out=$(CORP_PLATFORM_NO_UPDATE_CHECK=1 "$CLI" self-update --json 2>&1); then
   : >"$STAMP"
   case "$out" in
