@@ -25,7 +25,7 @@ codex plugin marketplace add https://github.com/AlphaBrothers-Corp/alphaworks-pl
 codex plugin add alphaworks-codex@alphaworks
 ```
 
-설치한 뒤 플러그인을 다시 불러와요. Claude Code(터미널)는 입력창에 `/reload-plugins`, Claude Desktop은 앱을 완전히 닫았다가 다시 열어요(데스크톱의 `/reload-plugins`는 플러그인의 MCP 연결을 붙이지 않아요). Codex는 다시 열어요. 그다음 **"시작해줘"** 라고 하면 차례로 해요. 내 손이 필요한 곳(브라우저 승인 · 동의)에서만 멈춰요.
+설치한 뒤 플러그인을 다시 불러와요. Claude Code(터미널)는 입력창에 `/reload-plugins`, Claude Desktop은 앱을 완전히 닫았다가 다시 열어요. Codex는 다시 열어요. 그다음 **"시작해줘"** 라고 하면 차례로 해요. 내 손이 필요한 곳(브라우저 승인 · 동의)에서만 멈춰요.
 
 | # | 에이전트가 하는 것 | 내가 할 일 |
 | --- | --- | --- |
@@ -49,7 +49,7 @@ npm install -g @alphabro/alphaworks-cli
 alphaworks login
 ```
 
-예전에 붙인 알파웍스 MCP(`claude mcp add … alphaworks https://mcp.corp.ai-team.kr/mcp` · `codex mcp add alphaworks --url https://mcp.corp.ai-team.kr/mcp`)는 1월 31일까지 그대로 돌지만 앱 만들기에는 이제 쓰지 않아요. claude.ai · ChatGPT에서 앱 기능을 쓰는 연결은 알파웍스 설정 > AI 도구 연결이에요.
+예전 플러그인이나 손으로 붙인 알파웍스 MCP에는 이제 앱 만들기 도구가 없어요. 이 플러그인을 새로 받으면 돼요. claude.ai · ChatGPT에서 앱 기능을 쓰는 연결은 알파웍스 설정 > AI 도구 연결이에요.
 
 다음은 알파웍스의 사용법 문서 `https://portal.corp.ai-team.kr/docs`(직원 로그인 뒤)예요. 「준비하기」 · 「말로 첫 앱 만들기」 순서로 보면 돼요.
 
@@ -73,13 +73,13 @@ alphaworks login
 | --- | --- |
 | `.claude-plugin/marketplace.json` | Claude Code 마켓플레이스 `alphaworks` — 플러그인 `alphaworks` |
 | `.agents/plugins/marketplace.json` | Codex 마켓플레이스 `alphaworks` — 플러그인 `alphaworks-codex` |
-| `plugins/alphaworks/` | Claude Code용 — `.claude-plugin/plugin.json` · `.mcp.json` · `hooks/` · `skills/alphaworks/SKILL.md` |
-| `plugins/alphaworks-codex/` | Codex용 — `.codex-plugin/plugin.json`(스킬 · MCP · 훅 자리를 적음) · 같은 모양 |
+| `plugins/alphaworks/` | Claude Code용 — `.claude-plugin/plugin.json` · `hooks/` · `skills/alphaworks/SKILL.md` |
+| `plugins/alphaworks-codex/` | Codex용 — `.codex-plugin/plugin.json`(스킬 · 훅 자리를 적음) · 같은 모양 |
 
 같이 고칠 것 — 플랫폼 저장소의 시험 `scripts/test/plugins.test.ts`가 봄:
 
-- 설치 한 줄 · MCP 주소는 `packages/agent-kit/src/install.ts` `INSTALL_COMMAND`(훅의 `PACKAGE`는 `CLI_NPM_PACKAGE`), 회사 도메인(`mcp.{도메인}/mcp`)과 같은 글자
+- 설치 한 줄은 `packages/agent-kit/src/install.ts` `INSTALL_COMMAND`(훅의 `PACKAGE`는 `CLI_NPM_PACKAGE`)와 같은 글자. MCP 서버는 붙이지 않음(`.mcp.json` 없음 — 2026-12-31 #1299, 앱 만들기는 `alphaworks` 명령)
 - 세션 시작 훅 `hooks/session-start.sh`는 두 벌이 글자 그대로 같음
 - `plugin.json`에 `version`을 적지 않음(적으면 그 글자를 바꾸기 전까지 업데이트가 안 감)
 - 비밀값 · 토큰 · 내부 주소를 넣지 않음 — 공개 저장소
-- 제품 이름은 알파웍스, CLI 명령은 `alphaworks`(옛 이름 `corp-platform`은 별칭, #609 — 허용 목록은 #1267부터 `alphaworks` 명령 단위만, 옛 이름 통째 줄은 넣지 않음). MCP 서버 이름도 `alphaworks`(#631 — 예전에 손으로 붙인 `corp-platform`은 그대로 돎). CLI는 공개 npm(npm 전역 폴더), 옛 실행 파일 자리 `~/.alphaworks/bin` · `~/.corp-platform/bin`은 훅이 알아보고 지우라고 알림만(#690). 패키지 범위 · 환경변수 `CORP_PLATFORM_*`은 그대로
+- 제품 이름은 알파웍스, CLI 명령은 `alphaworks`(옛 이름 `corp-platform`은 별칭, #609 — 허용 목록은 #1267부터 `alphaworks` 명령 단위만, 옛 이름 통째 줄은 넣지 않음). CLI는 공개 npm(npm 전역 폴더), 옛 실행 파일 자리 `~/.alphaworks/bin` · `~/.corp-platform/bin`은 훅이 알아보고 지우라고 알림만(#690). 패키지 범위 · 환경변수 `CORP_PLATFORM_*`은 그대로

@@ -1,8 +1,0 @@
-{
-  "mcpServers": {
-    "alphaworks": {
-      "type": "http",
-      "url": "https://mcp.corp.ai-team.kr/mcp"
-    }
-  }
-}
