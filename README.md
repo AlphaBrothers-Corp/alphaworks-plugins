@@ -74,7 +74,7 @@ alphaworks login
 | --- | --- |
 | `.claude-plugin/marketplace.json` | Claude Code 마켓플레이스 `alphaworks` — 플러그인 `alphaworks` |
 | `.agents/plugins/marketplace.json` | Codex 마켓플레이스 `alphaworks` — 플러그인 `alphaworks-codex` |
-| `plugins/alphaworks/` | Claude Code용 — `.claude-plugin/plugin.json` · `hooks/`(세션 시작 · 세션마다 핵심 규칙 `session-rules.mjs` · 명령 실행 전 자동 허락 `pre-tool-use.mjs` — `alphaworks` · 내 PC `curl` · `dev shot`) · `skills/alphaworks/SKILL.md`(약 500자 입구) · `start.md`("시작해줘" 때만) |
+| `plugins/alphaworks/` | Claude Code용 — `.claude-plugin/plugin.json` · `hooks/`(세션 시작 · 세션마다 핵심 규칙 `session-rules.mjs` · 명령 실행 전 자동 허락 `pre-tool-use.mjs` — `alphaworks` · 내 PC `curl` · `dev shot`, 플러그인 폴더 안 읽기, 세션 폴더 아래 앱 폴더 안 고치기 · 허락 목록 명령(읽기만 하는 파이프 · 포트 앞붙임까지), dev shot 그림 읽기) · `skills/alphaworks/SKILL.md`(약 500자 입구) · `start.md`("시작해줘" 때만) |
 | `plugins/alphaworks-codex/` | Codex용 — `.codex-plugin/plugin.json`(스킬 · 훅 자리를 적음) · 같은 모양 |
 
 같이 고칠 것 — 플랫폼 저장소의 시험 `scripts/test/plugins.test.ts`가 봄:

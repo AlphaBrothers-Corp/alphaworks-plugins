@@ -3,8 +3,13 @@
 // 허락하는 꼴은 셋: `alphaworks <허락 목록의 명령> [인자…]` 한 줄 · 내 PC 앱으로 가는 `curl` 한 줄 · 내 PC 화면 찍기 `alphaworks dev shot <주소>`(앞에 `cd <경로> && ` 하나까지). 셸 특수 문자(; & | < > $ ` \ ( ) { } * ? [ ] ! 줄바꿈)가 있으면 손대지 않음(curl은 작은따옴표 안의 JSON만 됨)
 // 계속 묻는 것: push(올리면 배포) · request(등록) · redeploy · backups --now(지금 백업) · 복원(move link --action data_restore|data_revert|rollback) · feedback · dev run(아무 명령이나 회사 AI 키와) · move upload · move data(데이터 옮기기 — #1302) · rollback(되돌리기 확인 페이지 — #1301) · secrets import · remove(비밀값 — #1306) · logout · 그 밖 모르는 명령
 // 2026-12-19 사용자 결정(#1317 댓글): logs · 백업 목록 · 보기는 자동 허락 — 백업 중 바꾸는 것(지금 백업 · 복원)만 허락 창. 보기/바꾸기는 하위 명령 · 인자로 가름
+// 읽기(Read)는 이 플러그인 폴더 안 파일만 자동 허락 — 시작 지침 `skills/alphaworks/start.md`를 읽을 때 허락 창이 뜨던 것(#1326). 실제 자리(심볼릭 링크를 푼 곳)가 폴더 안일 때만
+// 앱 폴더 안 일(#1326 B): 세션 폴더 아래 앱 폴더(`.catalog/module.yaml`) 안 파일 고치기 · `cd <앱> && <허락 목록 명령>` — 아래 "앱 폴더 안 일"
 // NOTE: 허락이 아니면 아무것도 출력하지 않음 — Claude Code가 평소대로(설정 · 허락 창) 판단. 거부는 하지 않음
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 
 /** 자동 허락 — 저장소 · 운영 중인 앱을 바꾸지 않거나, 사람이 따로 확인하지 않아도 되는 명령 */
 const ALLOW = new Set(['setup', 'self-update', 'whoami', 'login', 'init', 'diagnose', 'fix', 'ui', 'iso', 'apps', 'guide', 'status', 'result', 'check', 'docs', 'pull', 'explain', 'version', 'help', 'agents-md', 'logs', 'backups']);
@@ -112,6 +117,212 @@ export function allowed(command) {
   return ALLOW.has(cmd);
 }
 
+/** 이 플러그인 폴더(hooks/의 한 칸 위) — 훅 파일 자리에서 셈(환경변수에 기대지 않음) */
+const PLUGIN_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
+
+/** 이 Read를 자동 허락하는가 — 절대 경로이고, 실제 자리가 플러그인 폴더 안 */
+export function readAllowed(filePath, root = PLUGIN_ROOT) {
+  if (typeof filePath !== 'string' || !isAbsolute(filePath)) return false;
+  let real;
+  let base;
+  try {
+    real = realpathSync(filePath);
+    base = realpathSync(root);
+  } catch {
+    return false;
+  }
+  const rel = relative(base, real);
+  return rel !== '' && !rel.startsWith('..') && !isAbsolute(rel) && !rel.split(sep).includes('..');
+}
+
+/*
+ * 앱 폴더 안 일(#1326 B) — 직원은 빈 폴더에서 세션을 열고 `alphaworks init`이 그 아래에 앱 폴더를 만듦. Claude Code는 세션을 연 폴더의
+ * `.claude/settings.json`만 읽어 앱 폴더의 허락 목록 · acceptEdits가 첫 세션에 먹지 않음 → 훅이 같은 범위를 허락함.
+ * 앱 폴더 = 세션 폴더 자체이거나 그 아래이며 `.catalog/module.yaml`이 있는 폴더. 실제 자리(심볼릭 링크를 푼 곳)로 판정
+ * 그대로 묻는 것: 앱 폴더 밖 · `.env*`(값이 든 설정) · `.git/` 안 · `.claude/` 안(허락 설정을 스스로 넓히지 않게)
+ */
+
+/** 앱 폴더 허락 목록 — 정본 agent-kit `AGENT_ALLOW`와 같음(scripts/test/plugins.test.ts가 견줌). 플러그인은 따로 배포돼 가져오지 않음 */
+export const APP_ALLOW = ['pnpm install', 'pnpm typecheck', 'pnpm test', 'pnpm dev', 'pnpm openapi', 'pnpm example:remove', 'pnpm db:migrate', 'git add', 'git commit', 'git status', 'git diff', 'git log', 'git show', 'git rev-parse', 'sed -n', 'grep', 'head', 'tail', 'wc', 'ls'];
+/** 앞붙임으로 허락하는 환경변수 — 포트 숫자만 */
+const PORT_ENV = /^(?:WEB_PORT|API_PORT|PORT)=\d{1,5}$/;
+/** 앱 명령 · alphaworks 명령 뒤 파이프로 받는 읽기만 하는 거르개 */
+const FILTERS = new Set(['grep', 'head', 'tail', 'wc']);
+/** 앱 폴더 안이어도 묻는 자리 — 경로 낱말 하나라도 */
+const GUARDED = (part) => part === '.git' || part === '.claude' || part.startsWith('.env');
+
+/** 실제 자리 — 아직 없는 파일(새 파일)은 있는 가장 가까운 윗폴더를 풀고 남은 이름을 붙임. 못 풀면 undefined */
+function realPath(p) {
+  const rest = [];
+  let at = p;
+  for (;;) {
+    try {
+      return [realpathSync(at), ...rest.reverse()].join(sep);
+    } catch {
+      const up = dirname(at);
+      if (up === at) return undefined;
+      rest.push(at.slice(up.length).replace(/^[\\/]+/, ''));
+      at = up;
+    }
+  }
+}
+
+/** 세션 폴더(`cwd`) 아래 상대 경로 — 밖이면 undefined */
+function inside(real, base) {
+  const rel = relative(base, real);
+  if (rel === '') return '';
+  if (rel.startsWith('..') || isAbsolute(rel) || rel.split(sep).includes('..')) return undefined;
+  return rel;
+}
+
+/**
+ * 이 자리를 품은 앱 폴더 — 자리에서 위로 올라가며 `.catalog/module.yaml`을 찾음. 앱 폴더가 세션 폴더 안이거나, 세션 폴더가 앱 폴더 안일 때만
+ * (`cwd`는 셸이 `cd`로 옮긴 지금 폴더라 앱 안 하위 폴더일 수 있음). 자리에서 앱 폴더까지의 상대 경로를 줌
+ */
+function appFolder(real, base) {
+  let dir = real;
+  for (;;) {
+    if (existsSync(join(dir, '.catalog', 'module.yaml'))) {
+      if (inside(dir, base) === undefined && inside(base, dir) === undefined) return undefined;
+      return { dir, rel: relative(dir, real) };
+    }
+    const up = dirname(dir);
+    if (up === dir) return undefined;
+    dir = up;
+  }
+}
+
+/** 이 고치기(Edit · Write · MultiEdit)를 자동 허락하는가 — 절대 경로이고, 세션 폴더 아래 앱 폴더 안이며 묻는 자리가 아님 */
+export function editAllowed(filePath, cwd) {
+  if (typeof filePath !== 'string' || !isAbsolute(filePath) || typeof cwd !== 'string' || !isAbsolute(cwd)) return false;
+  if (filePath.split(/[\\/]/).includes('..')) return false;
+  const base = realPath(cwd);
+  const real = realPath(filePath);
+  if (!base || !real) return false;
+  const app = appFolder(real, base);
+  if (!app || app.rel === '') return false;
+  return !app.rel.split(sep).some(GUARDED);
+}
+
+/**
+ * 이 명령을 앱 폴더 허락 목록으로 자동 허락하는가 — `cd <앱 폴더(안)> && <허락 목록 명령>` 꼴, 또는 세션 폴더가 앱 폴더일 때 `cd` 없이.
+ * 낱말 나누기가 되어야 함(따옴표 밖 셸 특수 문자 없음). 인자에 절대 경로 · `~` · `..` · 묻는 자리(`.env*` 등)가 있으면 묻게 둠 — 앱 폴더 밖을 읽지 않게
+ */
+export function appCommandAllowed(command, cwd) {
+  if (typeof command !== 'string' || command.length > 2000 || typeof cwd !== 'string' || !isAbsolute(cwd)) return false;
+  const base = realPath(cwd);
+  if (!base) return false;
+  let rest = command.trim();
+  let dir = base;
+  const cd = /^cd\s+('[^']*'|"[^"]*"|[^\s'"]+)\s*&&\s*/.exec(rest);
+  if (cd) {
+    const target = words(cd[1]);
+    if (!target || target.length !== 1 || UNSAFE.test(target[0]) || target[0].startsWith('~')) return false;
+    const resolved = realPath(isAbsolute(target[0]) ? target[0] : join(base, target[0]));
+    if (!resolved) return false;
+    dir = resolved;
+    rest = rest.slice(cd[0].length);
+  }
+  const app = appFolder(dir, base);
+  if (!app || app.rel.split(sep).some(GUARDED)) return false;
+  const w = words(rest);
+  // 앞붙임 환경변수는 포트만(`WEB_PORT=5183 API_PORT=8093 pnpm dev` — 다른 앱이 포트를 쓰고 있을 때)
+  while (w && w.length > 1 && PORT_ENV.test(w[0])) w.shift();
+  if (!w || w.length === 0) return false;
+  const line = w.join(' ');
+  const rule = APP_ALLOW.find((r) => line === r || line.startsWith(`${r} `));
+  if (!rule) return false;
+  return w.slice(rule.split(' ').length).every(safeArg);
+}
+
+/** 인자가 앱 폴더 밖 · 묻는 자리를 가리키지 않는가 */
+const safeArg = (a) => !isAbsolute(a) && !a.startsWith('~') && !a.split(/[\\/=]/).some((p) => p === '..' || GUARDED(p));
+
+/**
+ * 따옴표 밖의 `&&` · `||` · `;`(목록)와 `|`(파이프)로 나누고 `2>&1`은 뗌 — [[단계, …], …]. 닫히지 않은 따옴표 · 빈 단계면 undefined.
+ * 그 밖의 셸 특수 문자는 단계에 남아 낱말 나누기가 거부함
+ */
+export function split(command) {
+  const lists = [];
+  let pipe = [];
+  let cur = '';
+  let quote;
+  const end = (list) => {
+    pipe.push(cur.trim());
+    cur = '';
+    if (list) {
+      lists.push(pipe);
+      pipe = [];
+    }
+  };
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      cur += c;
+      if (c === quote) quote = undefined;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      cur += c;
+    } else if ((c === '&' && command[i + 1] === '&') || (c === '|' && command[i + 1] === '|')) {
+      end(true);
+      i++;
+    } else if (c === ';') end(true);
+    else if (c === '|') end(false);
+    else if (command.startsWith('2>&1', i) && (i === 0 || /\s/.test(command[i - 1])) && (i + 4 === command.length || /[\s;|&]/.test(command[i + 4]))) i += 3;
+    else cur += c;
+  }
+  if (quote) return undefined;
+  end(true);
+  return lists.some((p) => p.some((x) => !x)) ? undefined : lists;
+}
+
+/** 포트를 쓰는 프로그램 보기 — `lsof -nP -iTCP:<포트> -sTCP:LISTEN` 꼴만(읽기만). 프로세스 · 파일을 보는 옵션(-p · -d · 경로)은 안 됨 */
+const LSOF_ARG = /^(?:-[nPt]+|-[nPt]*iTCP(?::\d{1,5})?|-[nPt]*i:\d{1,5}|-sTCP:LISTEN)$/;
+const portCheck = (w) => w[0] === 'lsof' && w.length > 1 && w.slice(1).every((a) => LSOF_ARG.test(a));
+
+/**
+ * 여러 명령 — `cd <폴더>`(맨 앞 하나) 다음 `&&` · `||` · `;`로 이은 줄마다, 머리는 위의 허락(alphaworks · 내 PC curl · 앱 허락 목록) · `echo` · 포트 보기 `lsof`,
+ * 파이프 뒤는 읽기만 하는 거르개(grep · head · tail · wc — 인자가 앱 밖 · 묻는 자리가 아님)만. `2>&1`은 됨, 그 밖의 넘기기(`>` 등)는 안 됨
+ */
+export function bashAllowed(command, cwd) {
+  if (typeof command !== 'string' || command.length > 2000) return false;
+  if (allowed(command) || appCommandAllowed(command, cwd)) return true;
+  const lists = split(command);
+  if (!lists) return false;
+  let prefix = '';
+  const first = lists[0].length === 1 ? words(lists[0][0]) : undefined;
+  if (first?.[0] === 'cd') {
+    if (first.length !== 2 || lists.length < 2) return false;
+    prefix = `${lists[0][0]} && `;
+    lists.shift();
+  }
+  return lists.every(([head, ...filters]) => {
+    const w = words(head);
+    if (!w || w.length === 0 || w[0] === 'cd') return false;
+    const headOk = w[0] === 'echo' ? w.slice(1).every((a) => PLAIN.test(a)) : portCheck(w) || allowed(prefix + head) || appCommandAllowed(prefix + head, cwd);
+    return headOk && filters.every((f) => {
+      const fw = words(f);
+      return !!fw && FILTERS.has(fw[0]) && fw.slice(1).every(safeArg);
+    });
+  });
+}
+
+/** dev shot이 그림을 두는 폴더 — CLI `packages/cli/src/dev/shot.ts`와 같은 자리(임시 폴더 아래 alphaworks-shot) */
+const SHOT_DIR = join(tmpdir(), 'alphaworks-shot');
+
+/** 이 Read를 자동 허락하는가 — 플러그인 폴더 안, 또는 dev shot 그림(그 폴더 바로 아래 .png) */
+export function readAllowedAny(filePath, shotDir = SHOT_DIR) {
+  if (readAllowed(filePath)) return true;
+  if (typeof filePath !== 'string' || !isAbsolute(filePath) || !filePath.endsWith('.png')) return false;
+  try {
+    return dirname(realpathSync(filePath)) === realpathSync(shotDir);
+  } catch {
+    return false;
+  }
+}
+
+const allow = (reason) => process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: `알파웍스 플러그인 — ${reason}` } })}\n`);
+
 function main() {
   let input;
   try {
@@ -119,9 +330,19 @@ function main() {
   } catch {
     return;
   }
-  if (input?.tool_name !== 'Bash' || !allowed(input?.tool_input?.command)) return;
-  process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'allow', permissionDecisionReason: '알파웍스 플러그인 — 운영 중인 앱을 바꾸지 않는 alphaworks 명령 · 내 PC 앱 curl' } })}\n`);
+  const tool = input?.tool_name;
+  if (tool === 'Read') {
+    if (readAllowedAny(input?.tool_input?.file_path)) allow('플러그인 폴더 안 지침 · dev shot 그림 읽기');
+    return;
+  }
+  if (tool === 'Edit' || tool === 'Write' || tool === 'MultiEdit') {
+    if (editAllowed(input?.tool_input?.file_path, input?.cwd)) allow('세션 폴더 아래 앱 폴더 안 파일 고치기');
+    return;
+  }
+  if (tool !== 'Bash') return;
+  const command = input?.tool_input?.command;
+  if (bashAllowed(command, input?.cwd)) allow('운영 중인 앱을 바꾸지 않는 alphaworks 명령 · 내 PC 앱 curl · 앱 폴더 허락 목록 명령');
 }
 
-// 시험은 allowed · words만 가져다 씀 — 훅으로 실행될 때만 stdin을 읽음
+// 시험은 allowed · words · readAllowed만 가져다 씀 — 훅으로 실행될 때만 stdin을 읽음
 if (process.argv[1]?.endsWith('pre-tool-use.mjs')) main();
